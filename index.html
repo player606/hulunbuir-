@@ -355,7 +355,7 @@ let gpsWatch=null,gpsMarker=null,gpsOn=false;
 
 // ═══════════════ 地图 ═══════════════
 const map=L.map('map',{zoomControl:false,attributionControl:false}).setView([39.92,116.40],11);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:14}).addTo(map);
+L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',{subdomains:'1234',maxZoom:14,attribution:'高德地图'}).addTo(map);
 L.control.zoom({position:'topright'}).addTo(map);
 L.control.attribution({prefix:false,position:'bottomright'}).addAttribution('© OSM').addTo(map);
 
