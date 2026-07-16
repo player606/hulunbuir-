@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>呼伦贝尔10日自驾 · 足迹地图</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="呼伦贝尔足迹">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f5f3ef">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>🌿</text></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+:root {
+  --bg:#f5f3ef; --panel-bg:#fff; --card-bg:#fafaf8;
+  --text:#2c2c2c; --muted:#8c8c8c; --border:#e8e4dd;
+  --green:#4a9c5d; --gold:#c8943e; --current:#f0ad4e; --danger:#d44;
+  --shadow:0 1px 3px rgba(0,0,0,.05);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif;background:var(--bg);color:var(--text);height:100vh;overflow:hidden;display:flex;-webkit-font-smoothing:antialiased}
+
+/* 地图区 */
+#map-wrap{flex:1;height:100vh;position:relative;z-index:1}
+#map{width:100%;height:100%}
+.leaflet-tile-pane{filter:saturate(1.15) brightness(1.04)}
+
+/* 标记 */
+.mk{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:#fff;border:3px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.25)}
+.mk-past{background:#4a9c5d}
+.mk-now{background:#f0ad4e;animation:pulse 1.8s infinite}
+.mk-fut{background:#b0b0b0}
+@keyframes pulse{0%,100%{box-shadow:0 3px 12px rgba(0,0,0,.25)}50%{box-shadow:0 0 0 12px rgba(240,173,78,.35),0 3px 12px rgba(0,0,0,.25)}}
+
+/* 小车 */
+.car-icon{width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:28px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4));transition:transform .15s linear;z-index:1000!important}
+
+/* 我的位置 */
+.me-icon{width:18px;height:18px;border-radius:50%;background:#2196F3;border:3px solid #fff;box-shadow:0 0 0 6px rgba(33,150,243,.25),0 2px 8px rgba(0,0,0,.3);animation:pulse-me 2s infinite}
+@keyframes pulse-me{0%,100%{box-shadow:0 0 0 6px rgba(33,150,243,.25),0 2px 8px rgba(0,0,0,.3)}50%{box-shadow:0 0 0 18px rgba(33,150,243,0),0 2px 8px rgba(0,0,0,.3)}}
+
+/* 地图控件 */
+.map-legend{position:absolute;bottom:14px;right:14px;z-index:10;background:rgba(255,255,255,.94);border-radius:10px;padding:8px 14px;font-size:11px;box-shadow:0 1px 4px rgba(0,0,0,.1);display:flex;gap:14px}
+.map-legend div{display:flex;align-items:center;gap:5px}
+.map-legend .sw{width:22px;height:3px;border-radius:2px;display:inline-block}
+.gps-btn{position:absolute;bottom:14px;left:14px;z-index:10;background:rgba(255,255,255,.94);border:none;border-radius:10px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.1);display:flex;align-items:center;gap:6px;transition:.2s}
+.gps-btn.active{background:#2196F3;color:#fff}
+.gps-btn .dot{width:8px;height:8px;border-radius:50%;background:#4a9c5d}
+.gps-btn.active .dot{background:#fff;animation:pulse 1.5s infinite}
+.voice-ind{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:10;background:rgba(255,255,255,.94);border-radius:20px;padding:8px 18px;font-size:12px;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.1);display:none;align-items:center;gap:8px;white-space:nowrap}
+.voice-ind.on{display:flex}
+.voice-ind .bars{display:flex;gap:2px;align-items:flex-end;height:16px}
+.voice-ind .bars span{width:3px;background:var(--green);border-radius:2px;animation:bars .7s infinite alternate}
+.voice-ind .bars span:nth-child(1){height:6px;animation-delay:0s}
+.voice-ind .bars span:nth-child(2){height:14px;animation-delay:.12s}
+.voice-ind .bars span:nth-child(3){height:9px;animation-delay:.24s}
+.voice-ind .bars span:nth-child(4){height:16px;animation-delay:.36s}
+.voice-ind .bars span:nth-child(5){height:7px;animation-delay:.48s}
+@keyframes bars{to{transform:scaleY(.3)}}
+
+/* 面板 */
+#panel{width:430px;height:100vh;background:var(--panel-bg);display:flex;flex-direction:column;z-index:2;box-shadow:-2px 0 16px rgba(0,0,0,.06);border-left:1px solid var(--border)}
+#phd{padding:16px 18px 12px;border-bottom:1px solid var(--border);flex-shrink:0}
+#phd h1{font-size:17px;font-weight:700;display:flex;align-items:center;gap:8px}
+#phd h1 .st{font-size:11px;font-weight:600;padding:3px 10px;border-radius:12px;color:#fff;background:#4a9c5d;margin-left:auto}
+.prog-w{height:4px;background:var(--border);border-radius:2px;margin-top:8px}
+.prog-f{height:100%;background:var(--green);border-radius:2px;transition:width .4s}
+
+#scroll{flex:1;overflow-y:auto;padding:8px 14px;scroll-behavior:smooth}
+#scroll::-webkit-scrollbar{width:4px}
+#scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* 卡片 */
+.card{background:var(--card-bg);border-radius:14px;margin-bottom:10px;border:1px solid var(--border);overflow:hidden;transition:all .25s;cursor:pointer}
+.card:hover{border-color:var(--green)}
+.card.now{border-color:var(--current);box-shadow:0 2px 14px rgba(240,173,78,.15)}
+.card.done{opacity:.82}
+.card.open .c-arr{transform:rotate(180deg)}
+
+.c-head{display:flex;align-items:center;gap:10px;padding:12px 14px;-webkit-tap-highlight-color:transparent}
+.c-num{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff;flex-shrink:0}
+.c-num.past{background:#4a9c5d}
+.c-num.now{background:#f0ad4e}
+.c-num.fut{background:#b0b0b0}
+.c-info{flex:1;min-width:0}
+.c-info .c-title{font-size:14px;font-weight:700;line-height:1.3}
+.c-info .c-meta{font-size:11px;color:var(--muted);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
+.c-wea{font-size:24px;flex-shrink:0}
+.c-arr{font-size:11px;color:#bbb;flex-shrink:0;transition:.3s}
+
+/* ★ 三要素信息条（天气+信号+加油，卡片头下方常驻） */
+.info-strip{display:flex;gap:6px;padding:0 14px 10px;flex-wrap:wrap}
+.info-pill{display:flex;align-items:center;gap:4px;padding:5px 10px;border-radius:16px;font-size:11px;font-weight:600;white-space:nowrap}
+.pill-weather{background:#e8f4fd;color:#1a6daa}
+.pill-weather.warn{background:#fde8e8;color:#b91c1c}
+.pill-signal{background:#edfaf1;color:#2d6a3f}
+.pill-signal.warn{background:#fff3cd;color:#856404}
+.pill-gas{background:#fef7ed;color:#b85c10}
+
+/* 展开区 */
+.c-body{display:none;padding:0 14px 14px;border-top:1px solid var(--border)}
+.card.open .c-body{display:block;animation:in .25s}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+
+.tabs{display:flex;gap:5px;margin:10px 0}
+.tab{flex:1;padding:7px 0;border-radius:16px;border:1px solid var(--border);font-size:11px;font-weight:600;cursor:pointer;text-align:center;background:#fff;color:var(--muted);transition:.2s}
+.tab.sel{background:var(--green);color:#fff;border-color:var(--green)}
+.tab.sel-a{background:var(--current);color:#fff;border-color:var(--current)}
+
+.blk{margin-bottom:9px}
+.blk-l{font-size:11px;font-weight:700;color:var(--green);margin-bottom:3px;letter-spacing:.3px;display:flex;align-items:center;gap:4px}
+.blk-t{font-size:12.5px;color:var(--text);line-height:1.65}
+.itm{padding:2px 0;font-size:12.5px;display:flex;gap:5px;align-items:baseline}
+.itm .dot{color:var(--gold);flex-shrink:0}
+
+.tag{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10.5px;font-weight:600;margin:1px 3px 1px 0}
+.tag-r{background:#fef0f0;color:#c0392b}
+.tag-o{background:#fef7ed;color:#d35400}
+
+.alert{border-radius:10px;padding:9px 11px;margin-bottom:9px;border-left:3px solid var(--gold);background:#fffdf5}
+.alert.red{border-left-color:var(--danger);background:#fff8f8}
+.alert .al-t{font-size:11px;font-weight:700;color:#b8860b;margin-bottom:2px}
+.alert.red .al-t{color:#c0392b}
+.alert .al-m{font-size:12px;color:#555;line-height:1.5}
+
+.arr-box{background:#f6faf7;border-radius:10px;padding:10px 12px;margin-bottom:9px}
+.arr-box .done{font-size:12.5px;padding:2px 0}
+.cele{text-align:center;padding:16px;background:#f6faf7;border-radius:10px;margin-top:6px}
+.cele .big{font-size:32px}
+.cele .msg{font-weight:700;font-size:15px;margin:4px 0}
+.cele .sub{font-size:11px;color:var(--muted)}
+
+/* 底部 */
+#pctrl{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--border);flex-shrink:0}
+#pctrl button{flex:1;padding:11px;border-radius:22px;border:none;font-size:13px;font-weight:700;cursor:pointer;transition:.2s}
+#pctrl button:active{transform:scale(.95)}
+.btn-go{background:var(--green);color:#fff;box-shadow:0 3px 12px rgba(74,156,93,.3)}
+.btn-bk{background:var(--border);color:var(--text)}
+.btn-rst{flex:0.4!important;background:transparent;color:var(--muted);font-size:18px}
+.btn-voice{flex:0.5!important;background:var(--card-bg);border:1px solid var(--border)!important;font-size:18px}
+.btn-voice.speaking{background:#fff3cd;border-color:var(--current)!important}
+
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:200;background:#2c2c2c;color:#fff;padding:9px 20px;border-radius:20px;font-size:13px;font-weight:600;pointer-events:none;opacity:0;transition:opacity .3s}
+.toast.on{opacity:1}
+
+/* 底部速度条 */
+.speed-bar{display:flex;align-items:center;gap:8px;padding:6px 14px;font-size:10px;color:var(--muted);border-top:1px solid var(--border);flex-shrink:0}
+.speed-bar input[type=range]{flex:1;accent-color:var(--green)}
+
+@media(max-width:768px){
+  body{flex-direction:column}
+  #map-wrap{height:38vh;flex:none}
+  #panel{width:100%;height:62vh;border-left:none;border-top:1px solid var(--border)}
+  #phd{padding:10px 14px 8px}
+  #phd h1{font-size:15px}
+}
+</style>
+</head>
+<body>
+
+<div id="map-wrap">
+  <div id="map"></div>
+  <div class="voice-ind" id="vind"><div class="bars"><span></span><span></span><span></span><span></span><span></span></div> 小朋友语音播报中...</div>
+  <button class="gps-btn" id="gpsBtn" onclick="toggleGPS()"><span class="dot"></span> 定位我</button>
+  <div class="map-legend">
+    <div><span class="sw" style="background:#4a9c5d"></span>已走</div>
+    <div><span class="sw" style="background:#f0ad4e"></span>当前</div>
+    <div><span class="sw" style="border-top:2px dashed #bbb;height:0;width:22px"></span>未走</div>
+    <div>🚗 小车</div>
+  </div>
+</div>
+
+<div id="panel">
+  <div id="phd">
+    <h1>🌿 呼伦贝尔足迹<span class="st" id="badge">未出发</span></h1>
+    <div class="prog-w"><div class="prog-f" id="prog" style="width:0%"></div></div>
+  </div>
+  <div id="scroll"></div>
+  <div class="speed-bar">
+    🚗 车速模拟 <input type="range" id="speedSlider" min="1" max="10" value="5" oninput="updateSpeed()"> 快
+    <span id="speedLabel">中速</span>
+  </div>
+  <div id="pctrl">
+    <button class="btn-rst" onclick="rst()">↺</button>
+    <button class="btn-voice" id="btnVoice" onclick="toggleVoice()">🔊</button>
+    <button class="btn-bk" onclick="bk()">◀</button>
+    <button class="btn-go" onclick="go()" id="btnGo">🚗 出发！</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ═══════════════════════════════════════════════
+// 完整路书数据
+// ═══════════════════════════════════════════════
+const DD=[
+{i:1,dt:'7.17 周四',tt:'北京 → 锡林浩特',rt:'G6京藏→锡张高速→G207',ds:'600km / 7h',
+ w:{ic:'🌧️',tp:'15-29℃',d:'北京出发多云转阴午后小雨；锡林浩特小雨。雨天高速全程控速'},
+ time:'06:30 北京满油出发 → 09:30 炮台营服务区加油 → 14:00 抵达锡林浩特入住 → 15:00-17:30 贝子庙 → 17:30-19:50 平顶山火山群看日落 → 20:00 晚餐',
+ road:'桑根达来出口3km土路雨天泥泞控速20km/h；全域禁下道碾压私人草场罚款500-2000元',
+ gas:'北京满油｜炮台营服务区中石油补满；无95#顺延下站，严禁混加',
+ gp:'炮台营服务区中石油 · 补满95#',
+ hotel:'元利建国饭店450-650元｜滨河酒店260-380元',
+ food:'玛拉沁蒙餐·手把肉/锅茶/蒙古包子·人均60-80元·本地人常去',
+ signal:'高速全程信号稳定；锡林九曲观景台信号微弱',
+ ticket:'贝子庙免费；锡林九曲免费停车10元；平顶山免费',
+ spot:['贝子庙后山观景台：免费俯瞰全城草原远景','平顶山西侧落日机位：18:40-19:40黄金日落','锡林河辅路湾道：停车即拍不踩踏草场'],
+ voice:'出发啦出发啦！今天我们要从北京开车到锡林浩特喔！要开600公里呢，大概7个小时！路上记得在炮台营服务区加油哦！下午到了以后，我们可以去贝子庙玩，然后去平顶山火山群看日落，超级漂亮哒！晚上吃玛拉沁蒙餐的手把肉和锅茶，可好吃啦！注意注意～桑根达来出口有3公里土路，下雨天要慢慢开，千万别压草地，会被罚好多钱的！'},
+{
+ i:2,dt:'7.18 周五',tt:'锡林浩特 → 阿尔山',rt:'G207→霍林郭勒→阿力得尔→S203',ds:'650km / 9-10h',
+ w:{ic:'⛈️',tp:'12-25℃',d:'多云转雷阵雨（午后至傍晚），抵达遇雷雨温泉优先室内'},
+ time:'06:30 满油出发 → 12:00 霍林郭勒午餐+加满油 → 17:30 抵达阿尔山入住 → 18:00 火车站黄昏打卡 → 19:00 晚餐 → 21:00 温泉放松',
+ road:'原线80km炮弹坑已全程绕行！固定G207→霍林郭勒→阿力得尔→S203全程柏油稳路，多1.5h但安全',
+ gas:'锡林浩特满油｜霍林郭勒中石油必加满95#；民营站无95#仅正规大站补给',
+ gp:'霍林郭勒中石油 · 必加满95#',
+ hotel:'海神温泉大酒店600-900元｜御荣国际500-750元｜云露度假700-900元',
+ food:'午：霍林郭勒小洞天火锅60-80元｜晚：山泉铁锅炖实惠不踩雷60-80元',
+ signal:'乌拉盖草原信号断续；巴彦胡硕→哈日诺尔+五岔沟→阿尔山共120km无信号',
+ ticket:'火车站免费；温泉博物馆158元/人需预约自带泳衣泳帽浴巾',
+ spot:['五里泉：市区3km免费泉眼清晨光线最佳','火车站东侧步道：完整俄式小木屋黄昏暖光','五岔沟草原观景台：远眺大兴安岭余脉'],
+ backup:'🔔 温泉预约：公众号「阿尔山中国温泉博物馆」→在线预约→19:00-22:00夜场→158元/人→当日15:00前完成→自带泳衣泳帽浴巾',
+ voice:'哇！今天是最长的一天哦～要开650公里呢，大概9到10个小时！原来的路上有80公里全是坑坑洼洼的，但是我们已经绕开啦，走一条安全的好路！中午在霍林郭勒吃小洞天火锅，记得把油加满喔！下午到了阿尔山，先去火车站拍照，那个小木屋超可爱的！晚上泡温泉放松放松～不过要提前在公众号预约哦，还要自己带泳衣泳帽浴巾！路上有120公里没有手机信号，别害怕，提前下好离线地图就没事啦！'},
+{
+ i:3,dt:'7.19 周六',tt:'阿尔山森林公园全天',rt:'驼峰岭→大峡谷→杜鹃湖→三潭峡',ds:'景区内通勤',
+ w:{ic:'⛈️',tp:'18-27℃',d:'多云转雷阵雨，山路湿滑必须防滑徒步鞋'},
+ time:'08:00 市区满油出发 → 08:40 入园 → 08:40-10:30 驼峰岭天池 → 10:30-11:30 大峡谷 → 11:30-12:30 杜鹃湖（自备午餐）→ 12:30-14:00 三潭峡 → 15:00前全员出园 → 16:30 返回市区',
+ road:'景区水泥窄路驼峰岭下坡急弯雨天湿滑，会车停靠宽路肩；必备防水冲锋衣防滑鞋',
+ gas:'阿尔山市区中石油满油；乡镇油站无95#',
+ gp:'阿尔山市区中石油 · 满油出发',
+ hotel:'同D2',
+ food:'⚠️ 景区餐饮溢价高！务必自备自热米饭+零食+饮用水',
+ signal:'⚠️ 景区全域无手机信号！双人严禁分开全程结伴',
+ ticket:'门票+观光车275元/人+自驾50元；15点前必须出园',
+ spot:['驼峰岭天池西侧高位台：9-11点无逆光全湖','杜鹃湖北段无人栈道：镜面湖水+松林','三潭峡叠水观景台：溪流瀑布动态水景','石塘林熔岩步道：平缓无爬坡体力替代'],
+ voice:'今天我们要在阿尔山森林公园玩一整天！先去驼峰岭天池，早上9点到11点拍照最好看！然后去大峡谷和杜鹃湖。对了对了，景区里吃的东西又贵又难吃，一定要自己带自热米饭和零食哦！还有还有～整个景区都没有手机信号！两个人千万不能分开走，一定要在一起！下午三点之前必须出来，不然雷阵雨来了就危险啦！穿防滑鞋哦，山路湿湿的很滑！'},
+{
+ i:4,dt:'7.20 周日',tt:'阿尔山 → 满洲里',rt:'S203→新巴尔虎左旗→满洲里',ds:'430km / 6h',
+ w:{ic:'⛅',tp:'17-29℃',d:'晴转多云夜间小雨，日间无雨拴马桩可通行'},
+ time:'07:00 补油出发 → 09:00 诺门罕遗址拍照 → 09:30 甘珠尔庙30分钟 → 12:00 新左旗午餐+加满油 → 14:00 拴马桩 → 17:00 满洲里入住 → 20:00 夜游北湖中苏金街',
+ road:'拴马桩15km砂石土路干燥可通行；雨后翻浆陷车无救援→果断跳过',
+ gas:'阿尔山补满｜新巴尔虎左旗中石油必加满95#；草原小站常年缺95#',
+ gp:'新巴尔虎左旗中石油 · 必加满95#',
+ hotel:'满洲里大饭店500-700元俄式｜套娃2/3号楼600-800元；⚠️避雷套娃1号楼',
+ food:'午：巴尔虎馅饼店40-60元｜晚：喀秋莎西餐厅无需排队100-140元；卢布里需17点取号120-180元',
+ signal:'草原路段断续；拴马桩砂石路无信号无救援',
+ ticket:'套娃广场98元；国门80元；北湖公园/中苏金街免费',
+ spot:['诺门罕遗址高台：一望无际草原大气全景','拴马桩湖岸制高点：晴天湖水湛蓝','北湖西侧拱桥：20:00欧式建筑水面倒影','中苏金街楼顶露台：俄式尖顶建筑群'],
+ voice:'今天去满洲里啦！430公里大概6个小时～路上会经过诺门罕遗址，可以拍超级大气的草原照片！还有个叫拴马桩的地方，可以看到呼伦湖蓝蓝的水，但是！如果昨天下过雨，那条土路就会变成泥巴路，车车会陷进去的，那就不要去了哦，安全最重要！晚上到满洲里吃俄餐，喀秋莎西餐厅不用排队，夜景也超级美，北湖公园的水面倒影可好看啦！'},
+{
+ i:5,dt:'7.21 周一',tt:'满洲里 → 黑山头',rt:'X904→186彩带河→黑山头',ds:'200km / 3h',
+ w:{ic:'🌧️',tp:'16-25℃',d:'全天小雨路面潮湿，全程按雨天方案执行'},
+ time:'08:00 满油出发 → 08:30-10:00 国门景区 → 10:00-11:00 猛犸公园 → 12:00 途中午餐 → 13:00-16:00 前往黑山头 → 16:30 入住 → 17:00 骑马看日落 → 19:00 烤羊排 → 21:00 篝火观星',
+ road:'X904出城10km补丁颠簸路雨天减速；黑山头镇内雨后泥泞',
+ gas:'满洲里必满油储备次日卡线｜黑山头低于半箱即刻补',
+ gp:'满洲里必满油+黑山头补油 · 储备卡线',
+ hotel:'黑山头湿地度假酒店400-500元｜哈萨克圣地蒙古包400-600元；⚠️避雷列夫湿地庄园',
+ food:'午：焖面/羊杂汤40-60元｜晚：蒙古包烤羊排100-150元提前2h预订',
+ signal:'X904后半程断续；日落山头无信号',
+ ticket:'国门80元；猛犸公园免费',
+ spot:['186彩带河高位观景台：额尔古纳河九曲','黑山头西侧高地：无遮挡落日机位','根河湿地晨雾坡地：凌晨4:30专属'],
+ backup:'骑马避坑：仅选骏驰/宝盛200-260元/h；避雷老高马场！上马前确认全包无隐形消费；长裤系带鞋；手机挂绳禁手持',
+ voice:'今天路程不长，200公里3个小时～但是全天都在下雨呢，要慢慢开哦！先去国门景区看看，再去猛犸公园。路上有个186彩带河，能看到额尔古纳河弯弯曲曲的，下雨天有烟雨蒙蒙的感觉！到了黑山头，如果雨停了就可以骑马看日落，但是一定要去骏驰或者宝盛的正规马场，千万别去老高马场！骑马要穿长裤和系带的鞋子哦！晚上吃烤羊排，要提前两小时预订！'},
+{
+ i:6,dt:'7.22 周二',tt:'黑山头 → 卡线 → 室韦',rt:'边防卡线：五卡→七卡→乌兰山→九卡',ds:'210km / 5-6h',
+ w:{ic:'🌧️',tp:'14-24℃',d:'全天小雨，养护完工全线通行但路面泥泞积水风险高'},
+ time:'08:00 满油出发 → 09:00 五卡检查站带身份证 → 09:00-12:00 五卡/七卡/乌兰山太极图 → 12:30 恩和午餐+补油 → 16:00 界河游船17点末班 → 18:00 晚餐',
+ road:'雨天卡线路基松软泥浆厚重车速≤30随时调头；水深超轮胎1/3立即调头；禁飞无人机；随身带身份证配合抽查',
+ gas:'黑山头必须满油卡线无油站｜恩和中石油开门即补',
+ gp:'黑山头必满+恩和补油 · 卡线210km无油站!',
+ hotel:'伊琳嘎查/瓦西里家庭游400-700元；⚠️避雷套娃小镇；木刻楞隔音差自备耳塞拖鞋',
+ food:'午：恩和牧场列巴房蓝莓列巴/格瓦斯50-80元｜晚：冬妮娅美食庄园酱焖细鳞鱼80-100元',
+ signal:'⚠️ 五卡至九卡150km全程无信号无网络无救援！',
+ ticket:'乌兰山太极图65元提前1天购；高空秋千100元；界河游船80元',
+ spot:['五卡边境观景台：中俄界河禁拍哨所','七卡月牙湾：天然月牙河道雨天朦胧','乌兰山山顶：完整太极河道全景','室韦游船中层甲板：17点落日口岸全景'],
+ backup:'🔴 雨天绕行：黑山头→额尔古纳→三河→恩和→室韦280km柏油稳路｜边境：关境外漫游！禁近界河！禁翻围栏！带身份证！',
+ voice:'今天是边防卡线！超刺激的！210公里要开5到6个小时哦～这条路沿着中国和俄罗斯的边界走，风景超级美！但是！！五卡到九卡有整整150公里完全没有手机信号！所以一定要提前做好准备！下雨天路会很泥泞，车速不能超过30公里每小时，遇到水坑深过轮胎三分之一就要掉头！千万不能飞无人机，会被没收的！每个人都必须带身份证，边防叔叔会检查的！中午在恩和吃蓝莓列巴喝格瓦斯，超好喝！'},
+{
+ i:7,dt:'7.23 周三',tt:'室韦 → 额尔古纳',rt:'莫尔道嘎→得耳布尔→额尔古纳',ds:'250km / 4.5-5h',
+ w:{ic:'🌤️',tp:'16-26℃',d:'雨转阴日间无降水，仅波浪路段需控速'},
+ time:'08:00 满油出发 → 08:30-10:00 莫尔道嘎门口打卡 → 10:00-11:30 兴安神鹿园 → 12:30 得耳布尔午餐 → 13:30-15:00 波浪路→额尔古纳 → 16:00-18:00 湿地 → 18:00后铁山冷饮 → 19:00 晚餐',
+ road:'得耳布尔→额尔古纳30km冻土波浪路≤40km/h，阴影处提前减速防甩尾',
+ gas:'室韦镇口满油小镇95#常断供不依赖｜额尔古纳按需补',
+ gp:'室韦镇口满油 · 当地95#常断供!',
+ hotel:'万庭深呼吸450-700元含洗衣｜额尔古纳大酒店500-800元',
+ food:'午：铁锅焖面/手工饺子40-60元｜晚：巴音可汗食府烤羊排/酸奶羹90-140元',
+ signal:'莫尔道嘎→得耳布尔80km林区信号薄弱，提前离线导航',
+ ticket:'神鹿园50元苔藓10元；湿地+电瓶车约80元',
+ spot:['莫尔道嘎大门：落叶松环绕森林大片','神鹿园深处林下空地：驯鹿互动治愈系','额尔古纳湿地制高点：全城湿地全景傍晚最佳'],
+ backup:'神鹿园上午10点前驯鹿活跃务必早去；铁山冷饮18点后零排队鲜奶卷隐藏菜单',
+ voice:'今天去看驯鹿啦！超开心的！先去莫尔道嘎门口拍照，那里的落叶松像森林城堡一样！然后去兴安神鹿园，驯鹿们上午十点之前最活跃，一定要早点去哦，可以喂它们苔藓，毛茸茸的超可爱！路上有30公里波浪路，车速不能超过40，不然车车会甩来甩去的！下午去额尔古纳湿地，站在最高的木栈道上看整个城市和湿地，傍晚的光线最美！晚上去铁山冷饮，鲜奶卷是隐藏菜单，要主动问店员才有哦！'},
+{
+ i:8,dt:'7.24 周四',tt:'额尔古纳 → 海拉尔',rt:'莫日格勒河→海拉尔市区',ds:'130km / 2h',
+ w:{ic:'🌤️',tp:'17-27℃',d:'小雨转多云草原土路潮湿禁深入穿越'},
+ time:'08:00 补油出发 → 09:00-10:30 莫日格勒河制高点 → 11:00-12:00 前往海拉尔 → 12:00 午餐 → 14:00-16:00 博物院 → 16:00-17:30 胜利市场特产 → 18:00 涮羊肉',
+ road:'仅制高点打卡禁深入草原禁碾压无车辙草地罚款500-2000元；雨后土路易陷车',
+ gas:'额尔古纳按需补｜海拉尔晚间必满油储备次日长途',
+ gp:'海拉尔晚间必满油 · 储备次日780km长途',
+ hotel:'百府悦600-900元五星｜嘉世豪400-600元｜德盛280-400元',
+ food:'晚：菌香原火锅提前订位｜特产：胜利市场牛肉干140-160元/斤低于120元掺假',
+ signal:'莫日格勒河草原土路信号较差提前离线',
+ ticket:'莫日格勒河牧民围场20元；博物院/成吉思汗广场免费',
+ spot:['莫日格勒河一号观景台：全景曲水上午通透','博物院后院草原雕塑群：复古蒙元风格','成吉思汗广场中心湖拱桥：晚间灯光夜景'],
+ backup:'🔴 莫日格勒河预约铁规：小程序「呼伦贝尔大草原·莫尔格勒河景区」→提前2天0点抢票！7.24入园则7.22 0点预约！→自驾预约→填车牌号/身份证/人数→生成二维码截图！无预约禁自驾入园！行程变更提前24h取消否则拉黑！',
+ voice:'今天要去莫日格勒河啦！但是注意注意注意！一定要提前两天零点在小程序上抢预约！没有预约就不能自己开车进去哦！7月24号去的话，7月22号凌晨就要预约！超级重要的！到了以后去一号观景台拍照就好，千万不要开车进草原深处，会被罚好多钱的！下午去呼伦贝尔民族博物院参观，然后去胜利市场买牛肉干，记住记住～低于120块一斤的牛肉干大概率是假的不够纯！晚上吃菌香原火锅，要提前订位哦！'},
+{
+ i:9,dt:'7.25 周五',tt:'海拉尔 → 乌兰浩特',rt:'G10绥满→集阿高速',ds:'780km / 8-9h',
+ w:{ic:'🌧️',tp:'15-26℃',d:'海拉尔阴转小雨乌兰浩特夜间中雨'},
+ time:'06:30 满油出发 → 11:00 扎兰屯服务区加油 → 12:00 午餐 → 17:00 抵达乌兰浩特 → 17:30 成吉思汗庙 → 18:30 晚餐',
+ road:'G10阿荣旗→扎兰屯水泥路面接缝多雨后单侧积水易跑偏严控车速禁超车',
+ gas:'海拉尔必满油｜扎兰屯服务区白天补满95#；禁夜间补油偏远服务区夜间常闭站断供',
+ gp:'扎兰屯服务区白天补满 · 禁止夜间补油!',
+ hotel:'碧桂园凤凰350-500元｜波士顿250-400元',
+ food:'午：扎兰屯砂锅居/熏鸡40-60元｜晚：大汗蒙餐蒙古馅饼/烤牛骨髓80-120元',
+ signal:'全程高速4G信号稳定覆盖',
+ ticket:'成吉思汗庙20元18点闭园超时直接放弃',
+ spot:['扎兰屯山林观景台：兴安岭层叠','成吉思汗庙后山高台：全城落日远山'],
+ voice:'今天是赶路的一天！780公里要开8到9个小时呢！全程走高速公路～一定要白天在扎兰屯服务区把油加满，因为到了晚上偏远服务区可能会关门，就没有油加了！到了乌兰浩特如果时间还早，就去成吉思汗庙看看，但是下午6点就关门了，来不及的话就别去了，不赶夜路最重要！晚上吃大汗蒙餐的蒙古馅饼和烤牛骨髓，犒劳一下辛苦了一天的自己吧！'},
+{
+ i:10,dt:'7.26 周六',tt:'乌兰浩特 → 北京',rt:'G45大广高速',ds:'1050km / 11h',
+ w:{ic:'🌧️',tp:'23-31℃',d:'乌兰浩特小雨转多云北京阵雨'},
+ time:'06:00 满油出发检查胎压 → 10:30 牛心山服务区加油 → 13:00 金山服务区午餐补油 → 18:30 抵达北京行程结束',
+ road:'赤峰→承德隧道群限速80坡陡弯急雨天严控；每2h检查胎压轮胎温度防爆胎；分段休息禁疲劳',
+ gas:'乌兰浩特满油｜牛心山服务区必补满｜金山服务区按需',
+ gp:'牛心山+金山服务区 必补满油',
+ hotel:'🏠 回到温暖的家！',
+ food:'服务区简餐自备水果饮用水',
+ signal:'全程高速信号良好无盲区',
+ ticket:'茅荆坝隧道出口观景台；金山服务区滨湖观景位',
+ spot:['茅荆坝隧道出口：燕山山脉全景云雾山景','金山服务区滨湖：临水步道放松'],
+ voice:'最后一天啦！今天要回家了！1050公里，大概11个小时，是最长的一天哦！早上6点就要出发，出发前一定要检查轮胎气压！赤峰到承德那段路隧道特别多，限速80公里，坡又陡弯又急，一定要慢慢开！每两个小时停下来休息一下，检查一下轮胎，千万别疲劳驾驶！傍晚就能回到北京啦！十天的呼伦贝尔自驾之旅就圆满结束啦！穿越了草原、森林、边境、湿地，还泡了温泉，超棒的！辛苦啦，回家好好休息吧，么么哒！'}
+];
+
+// ═══════════════════════════════════════════════
+// 详细路线坐标（沿实际公路高速轨迹）
+// ═══════════════════════════════════════════════
+const R=[
+[[39.90,116.40],[39.98,116.38],[40.08,116.32],[40.18,116.22],[40.28,116.10],[40.36,115.95],[40.42,115.78],[40.50,115.58],[40.58,115.38],[40.70,115.18],[40.85,115.02],[41.05,114.92],[41.22,114.95],[41.42,115.05],[41.62,115.18],[41.82,115.32],[42.02,115.45],[42.22,115.55],[42.45,115.62],[42.68,115.72],[42.90,115.78],[43.12,115.82],[43.35,115.88],[43.55,115.94],[43.75,116.00],[43.93,116.08]],
+[[43.93,116.08],[44.08,116.30],[44.22,116.55],[44.38,116.78],[44.55,117.05],[44.72,117.32],[44.90,117.58],[45.08,117.80],[45.25,117.98],[45.42,118.18],[45.58,118.38],[45.72,118.55],[45.85,118.72],[45.98,118.88],[46.12,119.02],[46.28,119.15],[46.45,119.28],[46.62,119.38],[46.78,119.50],[46.95,119.62],[47.08,119.75],[47.18,119.93]],
+[[47.18,119.93],[47.20,119.98],[47.22,120.04],[47.25,120.10],[47.28,120.18],[47.30,120.25],[47.28,120.28],[47.25,120.24],[47.22,120.18],[47.20,120.12],[47.18,120.05],[47.18,119.93]],
+[[47.18,119.93],[47.28,119.70],[47.38,119.48],[47.50,119.22],[47.62,118.98],[47.72,118.75],[47.82,118.52],[47.92,118.30],[48.02,118.10],[48.12,117.92],[48.22,117.78],[48.35,117.68],[48.48,117.60],[48.62,117.55],[48.78,117.50],[48.92,117.47],[49.08,117.45],[49.25,117.44],[49.42,117.43],[49.58,117.43]],
+[[49.58,117.43],[49.62,117.55],[49.68,117.72],[49.74,117.88],[49.80,118.05],[49.86,118.22],[49.92,118.38],[49.98,118.55],[50.05,118.72],[50.10,118.88],[50.15,119.05],[50.18,119.20],[50.22,119.37]],
+[[50.22,119.37],[50.28,119.40],[50.35,119.43],[50.42,119.46],[50.48,119.48],[50.55,119.50],[50.62,119.52],[50.68,119.55],[50.75,119.57],[50.82,119.60],[50.88,119.63],[50.95,119.66],[51.02,119.68],[51.08,119.70],[51.15,119.73],[51.20,119.76],[51.25,119.80],[51.30,119.84],[51.33,119.88]],
+[[51.33,119.88],[51.28,119.92],[51.22,119.96],[51.15,120.00],[51.08,120.03],[50.98,120.06],[50.88,120.08],[50.78,120.10],[50.68,120.12],[50.58,120.14],[50.48,120.15],[50.38,120.16],[50.30,120.16],[50.23,120.17]],
+[[50.23,120.17],[50.18,120.14],[50.12,120.10],[50.05,120.06],[49.98,120.02],[49.90,119.98],[49.82,119.94],[49.74,119.90],[49.66,119.86],[49.58,119.82],[49.50,119.80],[49.42,119.78],[49.34,119.77],[49.27,119.76],[49.20,119.75]],
+[[49.20,119.75],[49.10,119.90],[49.00,120.08],[48.88,120.25],[48.75,120.42],[48.62,120.58],[48.48,120.72],[48.32,120.88],[48.15,121.02],[47.98,121.18],[47.80,121.32],[47.62,121.45],[47.45,121.55],[47.28,121.62],[47.10,121.70],[46.92,121.78],[46.75,121.85],[46.55,121.92],[46.35,122.00],[46.20,122.05],[46.07,122.08]],
+[[46.07,122.08],[45.82,122.05],[45.55,121.98],[45.28,121.85],[44.98,121.68],[44.68,121.48],[44.38,121.25],[44.08,121.00],[43.78,120.75],[43.48,120.48],[43.18,120.20],[42.88,119.92],[42.58,119.62],[42.28,119.32],[41.98,119.02],[41.68,118.72],[41.38,118.40],[41.08,118.05],[40.78,117.70],[40.50,117.38],[40.22,117.08],[39.95,116.80],[39.90,116.40]]
+];
+
+// ═══════════════ 状态 ═══════════════
+let cur=0,open=null,tabS={},voiceOn=true,speaking=false,carAnim=null,carPos=0,simSpeed=5;
+let gpsWatch=null,gpsMarker=null,gpsOn=false;
+
+// ═══════════════ 地图 ═══════════════
+const map=L.map('map',{zoomControl:false,attributionControl:false}).setView([39.92,116.40],11);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:14}).addTo(map);
+L.control.zoom({position:'topright'}).addTo(map);
+L.control.attribution({prefix:false,position:'bottomright'}).addAttribution('© OSM').addTo(map);
+
+let mks=[],lns=[],carMarker=null;
+
+function mkIcon(n,st){
+  const c=st==='past'?'mk-past':st==='current'?'mk-now':'mk-fut';
+  return L.divIcon({className:'',html:`<div class="mk ${c}">${n}</div>`,iconSize:[38,38],iconAnchor:[19,19]});
+}
+
+function carDivIcon(rotation){
+  return L.divIcon({
+    className:'',
+    html:`<div class="car-icon" style="transform:rotate(${rotation}deg)">🚗</div>`,
+    iconSize:[44,44],iconAnchor:[22,22]
+  });
+}
+
+function renderMap(){
+  mks.forEach(m=>map.removeLayer(m));lns.forEach(l=>map.removeLayer(l));mks=[];lns=[];
+  if(carMarker)map.removeLayer(carMarker);
+  const all=[];
+
+  // 北京坐标
+  const bj=[39.90,116.40];
+
+  // ★ 关键修正：D1 标记在北京（出发点），D2在锡林浩特，D3在阿尔山...
+  // 每个标记放在当天路线的起点（早上从哪里出发）
+  const cityNames=['北京','锡林浩特','阿尔山','阿尔山','满洲里','黑山头','室韦','额尔古纳','海拉尔','乌兰浩特'];
+
+  // 北京起/终点大标记
+  const bjHomeIcon=L.divIcon({className:'',html:'<div style="width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;color:#fff;border:3px solid #fff;background:#e74c3c;box-shadow:0 3px 12px rgba(231,76,60,.4)">🏠</div>',iconSize:[46,46],iconAnchor:[23,23]});
+  L.marker(bj,{icon:bjHomeIcon,zIndexOffset:500}).addTo(map).bindPopup('<b>🏠 北京</b><br>D1 起点 · D10 终点<br>2026.7.17 出发 → 7.26 归来');
+
+  // 绘制每天路线 + 标记 + 路线标签
+  R.forEach((r,i)=>{
+    const dayNum=i+1;
+    const s=dayNum<=cur?'past':dayNum===cur+1&&cur<10?'current':'future';
+    const color=s==='past'?'#4a9c5d':s==='current'?'#f0ad4e':'#bbb';
+    const weight=s==='past'?3.5:s==='current'?4.5:2;
+    const dash=s==='future'?'6 5':null;
+
+    // 路线
+    const l=L.polyline(r,{color,weight,opacity:s==='future'?.45:.75,dashArray:dash}).addTo(map);
+    lns.push(l);all.push(...r);
+
+    // ★ 标记放在路线起点（当天出发城市）
+    const startPt=r[0];
+    const isBj=Math.abs(startPt[0]-bj[0])<.02&&Math.abs(startPt[1]-bj[1])<.02;
+    const d=DD[i];
+    if(!isBj){
+      // 北京用🏠标记代替数字标记，其余城市显示数字标记
+      const markerIcon=mkIcon(dayNum,s);
+      const marker=L.marker(startPt,{icon:markerIcon,zIndexOffset:400}).addTo(map)
+        .bindPopup(`<b>D${dayNum}</b> ${d.tt}<br>🏙️ 出发：${cityNames[i]}<br>${d.w.ic} ${d.w.tp} ${d.w.d}<br>🚗 ${d.ds}`);
+      mks.push(marker);
+    }
+
+    // ★ 路线标签：大号鲜明标签，带方向箭头
+    const midIdx=Math.floor(r.length/2);
+    const midPt=r[midIdx];
+    const labelBg=s==='past'?'#4a9c5d':s==='current'?'#f0ad4e':'#888';
+    const routeLabel=L.marker(midPt,{
+      icon:L.divIcon({
+        className:'',
+        html:`<div style="background:${labelBg};padding:6px 12px;border-radius:8px;font-size:12px;font-weight:800;white-space:nowrap;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);letter-spacing:.5px">D${dayNum}</div>`,
+        iconSize:[0,0],iconAnchor:[20,0]
+      }),
+      zIndexOffset:350
+    }).addTo(map).bindPopup(`<b>D${dayNum}</b> ${d.tt}<br>🚗 ${d.ds}<br>⛽ ${d.gas}`);
+    mks.push(routeLabel);
+  });
+
+  // D10 终点标记（回到北京）
+  const d10endIcon=L.divIcon({className:'',html:'<div class="mk mk-past" style="width:32px;height:32px;font-size:10px">🏁</div>',iconSize:[32,32],iconAnchor:[16,16]});
+  if(cur>=10){
+    L.marker(bj,{icon:d10endIcon,zIndexOffset:450}).addTo(map).bindPopup('<b>🏁 终点</b><br>7.26 回到北京<br>全程 4400km 圆满结束！');
+  }
+
+  // 添加小车标记在当天路线起点
+  if(cur>=1&&cur<=10){
+    const cr=R[cur-1];
+    carMarker=L.marker(cr[0],{icon:carDivIcon(0),zIndexOffset:1000}).addTo(map);
+    carPos=0;
+    startCarAnim(cur-1);
+  }
+
+  if(cur===0)map.setView([39.92,116.40],11,{animate:true,duration:.6});
+  else if(all.length>1)map.fitBounds(L.latLngBounds(all).pad(.12),{animate:true,duration:.6});
+}
+
+// ═══════════════ 小车动画 ═══════════════
+function startCarAnim(dayIdx){
+  stopCarAnim();
+  const route=R[dayIdx];if(!route||route.length<2)return;
+  // 预计算线段长度
+  const segs=[];let total=0;
+  for(let i=1;i<route.length;i++){
+    const d=map.distance(route[i-1],route[i]);
+    segs.push({from:route[i-1],to:route[i],len:d,cum:total});
+    total+=d;
+  }
+  const duration=total/(simSpeed*1000); // 模拟速度
+  const startTime=performance.now();
+
+  function frame(now){
+    const elapsed=(now-startTime)/1000;
+    const progress=Math.min(elapsed/duration,1);
+    const dist=progress*total;
+    // 找当前线段
+    let seg=segs[0],localT=0;
+    for(let i=segs.length-1;i>=0;i--){
+      if(dist>=segs[i].cum){seg=segs[i];localT=(dist-seg.cum)/seg.len;break;}
+    }
+    localT=Math.min(Math.max(localT,0),1);
+    const lat=seg.from[0]+(seg.to[0]-seg.from[0])*localT;
+    const lng=seg.from[1]+(seg.to[1]-seg.from[1])*localT;
+    // 计算朝向
+    const angle=Math.atan2(seg.to[1]-seg.from[1],seg.to[0]-seg.from[0])*180/Math.PI+90;
+    if(carMarker){
+      carMarker.setLatLng([lat,lng]);
+      carMarker.setIcon(carDivIcon(angle));
+    }
+    if(progress<1){
+      carAnim=requestAnimationFrame(frame);
+    }else{
+      // 到达终点
+      if(carMarker&&route.length>0){
+        const last=route[route.length-1];
+        carMarker.setLatLng(last);
+      }
+    }
+  }
+  carAnim=requestAnimationFrame(frame);
+}
+
+function stopCarAnim(){if(carAnim){cancelAnimationFrame(carAnim);carAnim=null;}}
+function updateSpeed(){
+  simSpeed=parseInt(document.getElementById('speedSlider').value);
+  const labels={1:'很慢',2:'慢',3:'较慢',4:'中慢',5:'中速',6:'中快',7:'较快',8:'快',9:'很快',10:'极速'};
+  document.getElementById('speedLabel').textContent=labels[simSpeed];
+  if(carAnim&&cur>=1&&cur<=10){stopCarAnim();startCarAnim(cur-1);}
+}
+
+// ═══════════════ 真实GPS定位 ═══════════════
+function toggleGPS(){
+  if(gpsOn){stopGPS();return;}
+  if(!navigator.geolocation){toast('⚠️ 浏览器不支持定位');return;}
+  gpsOn=true;
+  document.getElementById('gpsBtn').classList.add('active');
+  document.getElementById('gpsBtn').innerHTML='<span class="dot"></span> 定位中...';
+  gpsWatch=navigator.geolocation.watchPosition(
+    pos=>{
+      const {latitude,longitude,accuracy}=pos.coords;
+      if(!gpsMarker){
+        gpsMarker=L.marker([latitude,longitude],{
+          icon:L.divIcon({className:'',html:'<div class="me-icon"></div>',iconSize:[18,18],iconAnchor:[9,9]}),
+          zIndexOffset:2000
+        }).addTo(map).bindPopup('📍 我的位置');
+        if(accuracy>0){
+          L.circle([latitude,longitude],{radius:accuracy,color:'#2196F3',opacity:.2,fillOpacity:.1,weight:1}).addTo(map);
+        }
+      }else{
+        gpsMarker.setLatLng([latitude,longitude]);
+      }
+      document.getElementById('gpsBtn').innerHTML='<span class="dot"></span> 已定位';
+      document.getElementById('gpsBtn').classList.add('active');
+    },
+    err=>{
+      document.getElementById('gpsBtn').innerHTML='<span class="dot"></span> 定位失败';
+      document.getElementById('gpsBtn').classList.remove('active');
+      gpsOn=false;
+    },
+    {enableHighAccuracy:true,maximumAge:5000,timeout:15000}
+  );
+  toast('📍 正在获取位置...');
+}
+
+function stopGPS(){
+  if(gpsWatch){navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;}
+  if(gpsMarker){map.removeLayer(gpsMarker);gpsMarker=null;}
+  gpsOn=false;
+  document.getElementById('gpsBtn').classList.remove('active');
+  document.getElementById('gpsBtn').innerHTML='<span class="dot"></span> 定位我';
+}
+
+// ═══════════════ 时间线 ═══════════════
+function rdr(){
+  const el=document.getElementById('scroll');
+  let h='';
+  DD.forEach((d,i)=>{
+    const n=i+1,s=n<=cur?'past':n===cur+1&&cur<10?'current':'future';
+    const isO=open===n,tab=tabS[n]||'preview';
+    const cls=['card'];if(isO)cls.push('open');if(s==='current')cls.push('now');if(s==='past')cls.push('done');
+
+    // 天气/信号/加油 评级
+    const wWarn=d.w.d.includes('雨')||d.w.d.includes('雷');
+    const sWarn=d.signal.includes('⚠')||d.signal.includes('无信号');
+    const gWarn=d.gas.includes('禁止')||d.gas.includes('必须');
+
+    h+=`<div class="${cls.join(' ')}" id="dc-${n}">
+<div class="c-head" onclick="tgl(${n})">
+<div class="c-num ${s}">${n}</div>
+<div class="c-info"><div class="c-title">${d.tt}</div><div class="c-meta"><span>🚗 ${d.ds}</span><span>📅 ${d.dt}</span></div></div>
+<div class="c-wea">${d.w.ic}</div><div class="c-arr">▼</div>
+</div>
+<div class="info-strip">
+  <span class="info-pill pill-weather${wWarn?' warn':''}">${d.w.ic} ${d.w.tp} ${d.w.d.substring(0,12)}</span>
+  <span class="info-pill pill-signal${sWarn?' warn':''}">📶 ${d.signal.includes('⚠')?'⚠️ ':''}${d.signal.includes('无信号')?'无信号':d.signal.includes('薄弱')?'信号薄弱':d.signal.includes('断续')?'信号断续':'信号良好'}</span>
+  <span class="info-pill pill-gas${gWarn?' warn':''}">⛽ ${d.gp||'按需补油'}</span>
+</div>
+<div class="c-body">
+<div class="tabs">
+<div class="tab${tab==='preview'?' sel':''}" onclick="event.stopPropagation();swTab(${n},'preview')">📋 提前攻略</div>
+<div class="tab${tab==='arrived'?' sel-a':''}" onclick="event.stopPropagation();swTab(${n},'arrived')">📍 到达一览</div>
+</div>
+${tab==='preview'?rdrPv(d):rdrAv(d,s)}
+</div></div>`;
+  });
+  el.innerHTML=h;
+  if(cur>=1&&cur<=10)setTimeout(()=>{const c=document.getElementById('dc-'+cur);if(c)c.scrollIntoView({behavior:'smooth',block:'center'});},200);
+  document.getElementById('prog').style.width=(cur/10*100)+'%';
+  updHdr();
+}
+
+function rdrPv(d){
+  let h='';
+  if(d.backup){
+    const isRed=d.backup.includes('预约铁规')||d.backup.includes('抢票')||d.backup.includes('🔴');
+    h+=`<div class="alert${isRed?' red':''}"><div class="al-t">🔔 ${isRed?'必读·预约铁规':'重要提醒'}</div><div class="al-m">${d.backup}</div></div>`;
+  }
+  h+=`<div class="blk"><div class="blk-l">🕐 时段规划</div><div class="blk-t">${d.time.replace(/\n/g,'<br>')}</div></div>`;
+  h+=`<div class="blk"><div class="blk-l">✨ 亮点 & 拍照</div>${d.spot.map(x=>`<div class="itm"><span class="dot">◆</span>${x}</div>`).join('')}</div>`;
+  h+=`<div class="blk"><div class="blk-l">⚠️ 路况</div><div class="blk-t">${d.road}</div></div>`;
+  const gasUrgent=d.gas.includes('必须')||d.gas.includes('禁止')||d.gas.includes('无油站')||d.gas.includes('断供');
+  h+=`<div class="blk"><div class="blk-l">⛽ 加油规划${gasUrgent?' <span class="tag tag-r">重点关注</span>':''}</div><div class="blk-t" style="${gasUrgent?'background:#fff9ed;padding:8px 10px;border-radius:8px;border-left:3px solid #f0ad4e;':''}">${d.gas}</div></div>`;
+  h+=`<div class="blk"><div class="blk-l">🏨 住宿</div><div class="blk-t">${d.hotel}</div></div>`;
+  h+=`<div class="blk"><div class="blk-l">🍽️ 美食</div><div class="blk-t">${d.food}</div></div>`;
+  if(d.ticket)h+=`<div class="blk"><div class="blk-l">🎫 门票</div><div class="blk-t">${d.ticket}</div></div>`;
+  if(d.i===10)h+=`<div style="text-align:center;padding:14px;font-weight:700;font-size:17px">🏁 终点：北京 · 温暖的家</div>`;
+  return h;
+}
+
+function rdrAv(d,s){
+  if(s==='future')return`<div style="text-align:center;padding:16px;color:#999;font-size:13px">⏳ 尚未到达<br><span style="font-size:11px">切换「提前攻略」查看准备信息</span></div>`;
+  const tasks={1:['600km驾驶完成','贝子庙游览','平顶山落日打卡'],2:['650km长途完成','火车站黄昏打卡','温泉夜场放松'],3:['驼峰岭天池','大峡谷/石塘林','杜鹃湖','三潭峡','15点前安全出园'],4:['诺门罕遗址','甘珠尔庙','拴马桩','满洲里夜景'],5:['国门景区','猛犸公园','186彩带河','骑马/篝火'],6:['五卡/七卡/乌兰山','恩和午餐补油','界河游船','安全抵达室韦'],7:['莫尔道嘎打卡','兴安神鹿园','额尔古纳湿地','铁山冷饮'],8:['莫日格勒河','民族博物院','胜利市场特产','涮羊肉晚餐'],9:['780km长途','成吉思汗庙','乌兰浩特晚餐'],10:['1050km安全到家','全程圆满结束！']};
+  const tips={1:'天黑后餐厅陆续关门20:00前晚餐；夜间15℃备薄外套',2:'夜间12℃温泉后保暖；明早自备午餐离线地图',3:'全天徒步量大回酒店泡脚；明日早7点出发',4:'俄餐分量大2-3道即可；喀秋莎免排队',5:'凌晨4:30根河湿地晨雾；蒙古包隔音差备耳塞',6:'木刻楞自备耳塞拖鞋吹风机',7:'铁山鲜奶卷隐藏菜单主动问',8:'牛肉干低于120元掺假；明日长途早休息',9:'成吉思汗庙18点闭园超时放弃；明日早6点出发',10:'🎉 全程4400km 草原森林边境湿地温泉！'};
+  let h=`<div class="arr-box">${tasks[d.i].map(x=>`<div class="done">✅ ${x}</div>`).join('')}</div>`;
+  h+=`<div class="blk"><div class="blk-l">💡 贴士</div><div class="blk-t">${tips[d.i]}</div></div>`;
+  if(d.i<10&&DD[d.i])h+=`<div class="blk"><div class="blk-l">🔮 下一站</div><div class="blk-t">${DD[d.i].tt} · ${DD[d.i].ds}</div></div>`;
+  if(d.i===10)h+=`<div class="cele"><div class="big">🎉🏁🎊</div><div class="msg">全程圆满结束！</div><div class="sub">10天 · 约4400km · 草原森林边境湿地温泉</div></div>`;
+  return h;
+}
+
+// ═══════════════ 交互 ═══════════════
+function tgl(n){open=open===n?null:n;rdr();if(open){const r=R[open-1];if(r)map.fitBounds(L.latLngBounds(r).pad(.15),{animate:true,duration:.6});}}
+function swTab(n,t){tabS[n]=t;open=n;rdr();}
+
+function go(){
+  if(cur>=10){toast('🎉 行程已全部完成！');return;}
+  cur++;tabS[cur]='arrived';open=cur;rdr();renderMap();
+  const d=DD[cur-1],r=R[cur-1];
+  if(r)map.fitBounds(L.latLngBounds(r).pad(.15),{animate:true,duration:.8});
+  toast(`📍 D${cur} · ${(d.tt.split('→')[1]||d.tt).trim()}`);
+  if(voiceOn)speak(d);
+}
+
+function bk(){
+  if(cur<=0)return;stopCarAnim();cur--;open=cur||null;rdr();renderMap();
+  const d=DD[Math.max(0,cur-1)];
+  if(d){const r=R[cur];if(r)map.fitBounds(L.latLngBounds(r).pad(.15),{animate:true,duration:.6});}
+  toast(`◀ ${cur===0?'回到起点·北京':('D'+cur)}`);
+}
+
+function rst(){
+  if(confirm('确定重置全部行程进度？')){stopSpeak();stopCarAnim();cur=0;open=null;tabS={};rdr();renderMap();map.setView([39.92,116.40],11,{animate:true,duration:.6});toast('🔄 已重置');}
+}
+
+function updHdr(){
+  const b=document.getElementById('badge'),g=document.getElementById('btnGo');
+  if(cur===0){b.textContent='未出发';b.style.background='#4a9c5d';g.textContent='🚗 出发！';g.style.background='#4a9c5d';}
+  else if(cur>=10){b.textContent='已完成';b.style.background='#5cb85c';g.textContent='🏁 完成';g.style.background='#5cb85c';}
+  else{b.textContent=`D${cur}/10`;b.style.background='#f0ad4e';g.textContent=`▶ 到达 D${cur+1}`;g.style.background='#4a9c5d';}
+}
+
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2000);}
+
+// ═══════════════ 儿童语音播报 ═══════════════
+const synth=window.speechSynthesis;
+let utterance=null,childVoice=null;
+
+// 尝试找中文儿童/女声
+function findChildVoice(){
+  if(!synth)return;
+  const voices=synth.getVoices();
+  // 优先级：儿童→年轻女声→中文女声→任意中文
+  const keywords=['child','儿童','xiaotong','tongtong','小女孩','女童','young','female','女','zh-cn-female'];
+  for(const kw of keywords){
+    const v=voices.find(v=>v.lang.startsWith('zh')&&v.name.toLowerCase().includes(kw.toLowerCase()));
+    if(v){childVoice=v;return;}
+  }
+  // fallback: 第一个中文女声
+  childVoice=voices.find(v=>v.lang.startsWith('zh')&&v.name.includes('Female'))||voices.find(v=>v.lang.startsWith('zh'))||null;
+}
+synth&&synth.addEventListener('voiceschanged',findChildVoice);
+findChildVoice();
+
+function speak(d){
+  if(!synth||!d.voice)return;
+  stopSpeak();
+  utterance=new SpeechSynthesisUtterance(d.voice);
+  utterance.lang='zh-CN';
+  utterance.rate=1.05;    // 稍快像小孩
+  utterance.pitch=2.2;    // 高音调像小孩
+  utterance.volume=1.0;
+  if(childVoice)utterance.voice=childVoice;
+  utterance.onstart=()=>{speaking=true;updateVUI();};
+  utterance.onend=()=>{speaking=false;updateVUI();};
+  utterance.onerror=()=>{speaking=false;updateVUI();};
+  synth.speak(utterance);
+}
+
+function stopSpeak(){if(synth){synth.cancel();speaking=false;updateVUI();}}
+
+function toggleVoice(){
+  if(speaking){stopSpeak();return;}
+  voiceOn=!voiceOn;
+  const btn=document.getElementById('btnVoice');
+  const vind=document.getElementById('vind');
+  if(voiceOn){btn.textContent='🔊';btn.classList.remove('speaking');vind.classList.remove('on');toast('🔊 语音播报已开启（小朋友模式）');}
+  else{btn.textContent='🔇';btn.classList.remove('speaking');vind.classList.remove('on');toast('🔇 语音播报已关闭');}
+}
+
+function updateVUI(){
+  const btn=document.getElementById('btnVoice');
+  const vind=document.getElementById('vind');
+  if(speaking){btn.textContent='🔊';btn.classList.add('speaking');vind.classList.add('on');}
+  else{btn.textContent=voiceOn?'🔊':'🔇';btn.classList.remove('speaking');vind.classList.remove('on');}
+}
+
+function replayVoice(){
+  if(cur>=1&&cur<=10&&DD[cur-1].voice){stopSpeak();speak(DD[cur-1]);}
+}
+
+// 键盘
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();go();}
+  if(e.key==='ArrowLeft'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();bk();}
+  if(e.key===' '&&!e.ctrlKey&&!e.metaKey){e.preventDefault();replayVoice();}
+});
+
+// ═══════════════ 启动 ═══════════════
+rdr();renderMap();
+document.getElementById('btnVoice').textContent='🔊';
+toast('🗺️ 足迹地图已就绪 · 空格播报 · 左下角定位 · 小朋友语音');
+
+console.log('🌿 呼伦贝尔10日自驾足迹地图');
+console.log('  ←→ 切换天数 | 空格 小朋友语音播报 | 点击卡片详情');
+console.log('  左下角按钮开启GPS定位 | 底部滑块调节小车速度');
+</script>
+</body>
+</html>
